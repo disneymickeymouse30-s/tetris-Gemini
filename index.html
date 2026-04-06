@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Neon Tetris</title>
+    <style>
+        :root {
+            --bg-color: #0b0c10;
+            --board-bg: rgba(20, 20, 30, 0.8);
+            --grid-line: rgba(255, 255, 255, 0.05);
+            
+            /* テトリミノの色とネオン設定 */
+            --color-I: #00ffff;
+            --color-J: #0044ff;
+            --color-L: #ffaa00;
+            --color-O: #ffff00;
+            --color-S: #00ff00;
+            --color-T: #aa00ff;
+            --color-Z: #ff0055;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            height: 100vh;
+            width: 100vw;
+            background: radial-gradient(circle at center top, #1f2833, var(--bg-color));
+            color: #ffffff;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+            touch-action: none; /* スクロール防止 */
+            user-select: none;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        #game-container {
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            width: 100%;
+            max-width: 500px;
+            padding: 10px 15px;
+            box-sizing: border-box;
+        }
+
+        /* ヘッダーエリア (スコアとNEXT) */
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            margin-bottom: 10px;
+            padding: 0 5px;
+        }
+
+        .score-box {
+            background: rgba(0, 0, 0, 0.5);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 8px;
+            padding: 8px 15px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+        }
+        .score-label {
+            font-size: 0.8rem;
+            color: #66fcf1;
+            letter-spacing: 2px;
+            margin-bottom: 2px;
+        }
+        .score-value {
+            font-size: 1.5rem;
+            font-weight: bold;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .next-box {
+            background: rgba(0, 0, 0, 0.5);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 8px;
+            padding: 5px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+        }
+        .next-label {
+            font-size: 0.7rem;
+            color: #c5c6c7;
+            margin-bottom: 4px;
+        }
+        #next-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            grid-template-rows: repeat(4, 1fr);
+            width: 50px;
+            height: 50px;
+            gap: 1px;
+        }
+
+        /* メインゲームボード */
+        #board-wrapper {
+            flex: 1;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+            min-height: 0; /* Flexコンテナ内での縮小を許可 */
+        }
+
+        #game-board {
+            display: grid;
+            grid-template-columns: repeat(10, 1fr);
+            grid-template-rows: repeat(20, 1fr);
+            gap: 1px;
+            background-color: var(--board-bg);
+            border: 2px solid #45a29e;
+            border-radius: 4px;
+            box-shadow: 0 0 20px rgba(69, 162, 158, 0.2), inset 0 0 10px rgba(0,0,0,0.8);
+            height: 100%;
+            aspect-ratio: 10 / 20;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .cell {
+            background-color: transparent;
+            border: 1px solid var(--grid-line);
+            border-radius: 1px;
+            box-sizing: border-box;
+            transition: background-color 0.05s, box-shadow 0.05s;
+        }
+
+        /* ネオンブロックのスタイル */
+        .mino {
+            border: 1px solid rgba(255, 255, 255, 0.6);
+        }
+        .mino-I { background: var(--color-I); box-shadow: 0 0 10px var(--color-I), inset 0 0 6px rgba(255,255,255,0.8); border-color: #ccffff; }
+        .mino-J { background: var(--color-J); box-shadow: 0 0 10px var(--color-J), inset 0 0 6px rgba(255,255,255,0.8); border-color: #ccccff; }
+        .mino-L { background: var(--color-L); box-shadow: 0 0 10px var(--color-L), inset 0 0 6px rgba(255,255,255,0.8); border-color: #ffeecc; }
+        .mino-O { background: var(--color-O); box-shadow: 0 0 10px var(--color-O), inset 0 0 6px rgba(255,255,255,0.8); border-color: #ffffcc; }
+        .mino-S { background: var(--color-S); box-shadow: 0 0 10px var(--color-S), inset 0 0 6px rgba(255,255,255,0.8); border-color: #ccffcc; }
+        .mino-T { background: var(--color-T); box-shadow: 0 0 10px var(--color-T), inset 0 0 6px rgba(255,255,255,0.8); border-color: #eeccff; }
+        .mino-Z { background: var(--color-Z); box-shadow: 0 0 10px var(--color-Z), inset 0 0 6px rgba(255,255,255,0.8); border-color: #ffcccc; }
+
+        /* 消去時のフラッシュエフェクト */
+        .flash {
+            background: white !important;
+            box-shadow: 0 0 20px white !important;
+            border-color: white !important;
+        }
+
+        /* オーバーレイ (ゲームオーバー/スタート) */
+        #overlay {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(11, 12, 16, 0.85);
+            backdrop-filter: blur(3px);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 10;
+        }
+        #overlay.hidden {
+            display: none;
+        }
+        #overlay h1 {
+            color: #66fcf1;
+            font-size: 2.5rem;
+            margin: 0 0 10px;
+            text-shadow: 0 0 15px #66fcf1;
+            text-align: center;
+        }
+        #overlay p {
+            font-size: 1.2rem;
+            margin-bottom: 30px;
+        }
+        #btn-start {
+            background: transparent;
+            color: #66fcf1;
+            border: 2px solid #45a29e;
+            padding: 12px 30px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            border-radius: 30px;
+            cursor: pointer;
+            box-shadow: 0 0 15px rgba(69, 162, 158, 0.4);
+            transition: all 0.2s;
+        }
+        #btn-start:active {
+            background: #45a29e;
+            color: #0b0c10;
+            box-shadow: 0 0 25px rgba(102, 252, 241, 0.8);
+        }
+
+        /* オンスクリーンコントロール */
+        #controls {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 15px;
+            padding: 0 10px;
+            gap: 15px;
+        }
+
+        .d-pad {
+            display: flex;
+            gap: 10px;
+        }
+
+        .action-pad {
+            display: flex;
+        }
+
+        .control-btn {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(5px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: white;
+            font-size: 1.5rem;
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+            cursor: pointer;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        
+        .control-btn:active {
+            background: rgba(255, 255, 255, 0.3);
+            transform: scale(0.95);
+        }
+
+        .control-btn.large {
+            width: 70px;
+            height: 70px;
+            font-size: 1.8rem;
+            background: rgba(69, 162, 158, 0.2);
+            border-color: rgba(102, 252, 241, 0.5);
+        }
+        .control-btn.large:active {
+            background: rgba(69, 162, 158, 0.5);
+        }
+
+        @media (max-width: 380px) {
+            .control-btn { width: 50px; height: 50px; font-size: 1.2rem; }
+            .control-btn.large { width: 60px; height: 60px; font-size: 1.5rem; }
+            #next-grid { width: 40px; height: 40px; }
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <header>
+        <div class="score-box">
+            <div class="score-label">SCORE</div>
+            <div class="score-value" id="score">0</div>
+        </div>
+        <div class="next-box">
+            <div class="next-label">NEXT</div>
+            <div id="next-grid"></div>
+        </div>
+    </header>
+
+    <div id="board-wrapper">
+        <div id="game-board"></div>
+        <div id="overlay">
+            <h1 id="overlay-title">TETRIS</h1>
+            <p id="overlay-msg">Swipe or use buttons</p>
+            <button id="btn-start">START</button>
+        </div>
+    </div>
+
+    <div id="controls">
+        <div class="d-pad">
+            <div class="control-btn" id="btn-left">⬅️</div>
+            <div class="control-btn" id="btn-drop">⏬</div>
+            <div class="control-btn" id="btn-right">➡️</div>
+        </div>
+        <div class="action-pad">
+            <div class="control-btn large" id="btn-rotate">🔄</div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // --- ゲーム設定・定数 ---
+    const ROWS = 20;
+    const COLS = 10;
+    const BOARD_EL = document.getElementById('game-board');
+    const NEXT_EL = document.getElementById('next-grid');
+    const SCORE_EL = document.getElementById('score');
+    const OVERLAY_EL = document.getElementById('overlay');
+    const OVERLAY_TITLE = document.getElementById('overlay-title');
+    const OVERLAY_MSG = document.getElementById('overlay-msg');
+    const BTN_START = document.getElementById('btn-start');
+
+    // テトリミノの形状と色 (1はブロックあり)
+    const TETROMINOS = {
+        I: { shape: [[0,0,0,0], [1,1,1,1], [0,0,0,0], [0,0,0,0]], color: 'I' },
+        J: { shape: [[1,0,0], [1,1,1], [0,0,0]], color: 'J' },
+        L: { shape: [[0,0,1], [1,1,1], [0,0,0]], color: 'L' },
+        O: { shape: [[0,1,1,0], [0,1,1,0], [0,0,0,0]], color: 'O' }, // 中央に配置しやすくするため余白
+        S: { shape: [[0,1,1], [1,1,0], [0,0,0]], color: 'S' },
+        T: { shape: [[0,1,0], [1,1,1], [0,0,0]], color: 'T' },
+        Z: { shape: [[1,1,0], [0,1,1], [0,0,0]], color: 'Z' }
+    };
+    const MINO_TYPES = Object.keys(TETROMINOS);
+
+    // --- ゲームのステート ---
+    let board = [];       // 固定されたブロックのデータ (色文字または0)
+    let cells = [];       // ボードのDOM要素 (2D配列)
+    let nextCells = [];   // NEXTボードのDOM要素
+    let currentMino = null;
+    let nextMinoType = null;
+    let score = 0;
+    let isGameOver = true;
+    let isPaused = false;
+    
+    // アニメーション用変数
+    let dropCounter = 0;
+    let dropInterval = 1000;
+    let lastTime = 0;
+    let animationId = null;
+
+    // --- 初期化 ---
+    function init() {
+        // メインボードDOM生成
+        BOARD_EL.innerHTML = '';
+        cells = [];
+        for (let r = 0; r < ROWS; r++) {
+            let row = [];
+            for (let c = 0; c < COLS; c++) {
+                const cell = document.createElement('div');
+                cell.className = 'cell';
+                BOARD_EL.appendChild(cell);
+                row.push(cell);
+            }
+            cells.push(row);
+        }
+
+        // NEXTボードDOM生成 (4x4)
+        NEXT_EL.innerHTML = '';
+        nextCells = [];
+        for (let r = 0; r < 4; r++) {
+            let row = [];
+            for (let c = 0; c < 4; c++) {
+                const cell = document.createElement('div');
+                cell.className = 'cell';
+                NEXT_EL.appendChild(cell);
+                row.push(cell);
+            }
+            nextCells.push(row);
+        }
+
+        setupInput();
+    }
+
+    function resetGame() {
+        // ボードデータ初期化
+        board = Array.from({length: ROWS}, () => Array(COLS).fill(0));
+        score = 0;
+        updateScore();
+        dropInterval = 1000;
+        isGameOver = false;
+        
+        nextMinoType = getRandomType();
+        spawnMino();
+        
+        lastTime = performance.now();
+        dropCounter = 0;
+        
+        OVERLAY_EL.classList.add('hidden');
+        
+        if (animationId) cancelAnimationFrame(animationId);
+        update();
+    }
+
+    // --- ミノの制御 ---
+    function getRandomType() {
+        return MINO_TYPES[Math.floor(Math.random() * MINO_TYPES.length)];
+    }
+
+    function createMino(type) {
+        const t = TETROMINOS[type];
+        return {
+            x: Math.floor(COLS / 2) - Math.floor(t.shape[0].length / 2),
+            y: 0,
+            shape: t.shape,
+            color: t.color
+        };
+    }
+
+    function spawnMino() {
+        currentMino = createMino(nextMinoType);
+        nextMinoType = getRandomType();
+        drawNextMino();
+
+        // 出現した瞬間に衝突していればゲームオーバー
+        if (!isValid(currentMino.x, currentMino.y, currentMino.shape)) {
+            gameOver();
+        }
+    }
+
+    // --- ロジック ---
+    function isValid(x, y, shape) {
+        for (let r = 0; r < shape.length; r++) {
+            for (let c = 0; c < shape[r].length; c++) {
+                if (shape[r][c]) {
+                    const newX = x + c;
+                    const newY = y + r;
+                    // 壁の判定
+                    if (newX < 0 || newX >= COLS || newY >= ROWS) return false;
+                    // 他のブロックとの衝突
+                    if (newY >= 0 && board[newY][newX] !== 0) return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    function moveLeft() {
+        if (!isGameOver && isValid(currentMino.x - 1, currentMino.y, currentMino.shape)) {
+            currentMino.x--;
+            draw();
+        }
+    }
+
+    function moveRight() {
+        if (!isGameOver && isValid(currentMino.x + 1, currentMino.y, currentMino.shape)) {
+            currentMino.x++;
+            draw();
+        }
+    }
+
+    function moveDown() {
+        if (isGameOver) return;
+        if (isValid(currentMino.x, currentMino.y + 1, currentMino.shape)) {
+            currentMino.y++;
+            draw();
+        } else {
+            lockMino();
+        }
+        dropCounter = 0; // 手動で下げた場合はタイマーリセット
+    }
+
+    function hardDrop() {
+        if (isGameOver) return;
+        while (isValid(currentMino.x, currentMino.y + 1, currentMino.shape)) {
+            currentMino.y++;
+            score += 2; // ハードドロップボーナス
+        }
+        updateScore();
+        lockMino();
+        draw();
+    }
+
+    function rotate() {
+        if (isGameOver) return;
+        const rotatedShape = [];
+        for (let c = 0; c < currentMino.shape[0].length; c++) {
+            const row = [];
+            for (let r = currentMino.shape.length - 1; r >= 0; r--) {
+                row.push(currentMino.shape[r][c]);
+            }
+            rotatedShape.push(row);
+        }
+
+        // 壁蹴り (簡易版: 回転して壁にめり込んだら左右にずらして試す)
+        let offset = 0;
+        if (isValid(currentMino.x, currentMino.y, rotatedShape)) {
+            currentMino.shape = rotatedShape;
+        } else if (isValid(currentMino.x - 1, currentMino.y, rotatedShape)) {
+            currentMino.x--;
+            currentMino.shape = rotatedShape;
+        } else if (isValid(currentMino.x + 1, currentMino.y, rotatedShape)) {
+            currentMino.x++;
+            currentMino.shape = rotatedShape;
+        } else if (currentMino.color === 'I' && isValid(currentMino.x - 2, currentMino.y, rotatedShape)) {
+            currentMino.x -= 2; // Iミノ用
+            currentMino.shape = rotatedShape;
+        } else if (currentMino.color === 'I' && isValid(currentMino.x + 2, currentMino.y, rotatedShape)) {
+            currentMino.x += 2; // Iミノ用
+            currentMino.shape = rotatedShape;
+        }
+        draw();
+    }
+
+    function lockMino() {
+        // ボードに書き込み
+        for (let r = 0; r < currentMino.shape.length; r++) {
+            for (let c = 0; c < currentMino.shape[r].length; c++) {
+                if (currentMino.shape[r][c]) {
+                    const y = currentMino.y + r;
+                    const x = currentMino.x + c;
+                    if (y >= 0) {
+                        board[y][x] = currentMino.color;
+                    }
+                }
+            }
+        }
+        
+        clearLines();
+        spawnMino();
+    }
+
+    function clearLines() {
+        let linesCleared = 0;
+        let rowsToFlash = [];
+
+        for (let r = ROWS - 1; r >= 0; r--) {
+            let isFull = true;
+            for (let c = 0; c < COLS; c++) {
+                if (board[r][c] === 0) {
+                    isFull = false;
+                    break;
+                }
+            }
+
+            if (isFull) {
+                rowsToFlash.push(r);
+                board.splice(r, 1);
+                board.unshift(Array(COLS).fill(0));
+                linesCleared++;
+                r++; // 配列がずれたので同じ行を再確認
+            }
+        }
+
+        if (linesCleared > 0) {
+            // スコア計算 (1:100, 2:300, 3:500, 4:800)
+            const points = [0, 100, 300, 500, 800];
+            score += points[linesCleared];
+            updateScore();
+            
+            // スピードアップ
+            dropInterval = Math.max(100, 1000 - Math.floor(score / 500) * 100);
+
+            // フラッシュエフェクト
+            rowsToFlash.forEach(rowIdx => {
+                for(let c = 0; c < COLS; c++) {
+                    cells[rowIdx][c].classList.add('flash');
+                    setTimeout(() => {
+                        cells[rowIdx][c].classList.remove('flash');
+                    }, 100);
+                }
+            });
+        }
+    }
+
+    function gameOver() {
+        isGameOver = true;
+        cancelAnimationFrame(animationId);
+        OVERLAY_TITLE.innerText = "GAME OVER";
+        OVERLAY_TITLE.style.color = "#ff0055";
+        OVERLAY_MSG.innerText = `Final Score: ${score}`;
+        BTN_START.innerText = "RETRY";
+        OVERLAY_EL.classList.remove('hidden');
+    }
+
+    function updateScore() {
+        SCORE_EL.innerText = score;
+    }
+
+    // --- 描画 ---
+    function draw() {
+        // ボード全体を描画
+        for (let r = 0; r < ROWS; r++) {
+            for (let c = 0; c < COLS; c++) {
+                cells[r][c].className = 'cell'; // クラスリセット
+                if (board[r][c] !== 0) {
+                    cells[r][c].classList.add('mino', `mino-${board[r][c]}`);
+                }
+            }
+        }
+
+        // 現在のミノを描画
+        if (currentMino && !isGameOver) {
+            for (let r = 0; r < currentMino.shape.length; r++) {
+                for (let c = 0; c < currentMino.shape[r].length; c++) {
+                    if (currentMino.shape[r][c]) {
+                        const y = currentMino.y + r;
+                        const x = currentMino.x + c;
+                        if (y >= 0 && y < ROWS && x >= 0 && x < COLS) {
+                            cells[y][x].className = `cell mino mino-${currentMino.color}`;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    function drawNextMino() {
+        // NEXTボードクリア
+        for (let r = 0; r < 4; r++) {
+            for (let c = 0; c < 4; c++) {
+                nextCells[r][c].className = 'cell';
+            }
+        }
+        
+        const shape = TETROMINOS[nextMinoType].shape;
+        const color = TETROMINOS[nextMinoType].color;
+        
+        // 中央に寄せるためのオフセット
+        const offsetY = nextMinoType === 'I' ? 0 : 1;
+        const offsetX = nextMinoType === 'O' ? 0 : 1;
+
+        for (let r = 0; r < shape.length; r++) {
+            for (let c = 0; c < shape[r].length; c++) {
+                if (shape[r][c]) {
+                    if (r + offsetY < 4 && c + offsetX < 4) {
+                        nextCells[r + offsetY][c + offsetX].classList.add('mino', `mino-${color}`);
+                    }
+                }
+            }
+        }
+    }
+
+    // --- ゲームループ ---
+    function update(time = 0) {
+        if (isGameOver) return;
+        
+        const deltaTime = time - lastTime;
+        lastTime = time;
+
+        dropCounter += deltaTime;
+        if (dropCounter > dropInterval) {
+            moveDown();
+        }
+
+        draw();
+        animationId = requestAnimationFrame(update);
+    }
+
+    // --- 入力制御 ---
+    function setupInput() {
+        BTN_START.addEventListener('click', resetGame);
+
+        // PC用キーボード
+        document.addEventListener('keydown', (e) => {
+            if (isGameOver) return;
+            switch(e.code) {
+                case 'ArrowLeft': moveLeft(); break;
+                case 'ArrowRight': moveRight(); break;
+                case 'ArrowDown': moveDown(); break;
+                case 'ArrowUp': rotate(); break;
+                case 'Space': hardDrop(); break;
+            }
+        });
+
+        // オンスクリーンボタン (長押し対応)
+        setupButton('btn-left', moveLeft);
+        setupButton('btn-right', moveRight);
+        setupButton('btn-drop', moveDown);
+        
+        // 回転ボタンはタップのみ
+        const btnRotate = document.getElementById('btn-rotate');
+        btnRotate.addEventListener('touchstart', (e) => { e.preventDefault(); rotate(); }, {passive: false});
+        btnRotate.addEventListener('mousedown', (e) => { e.preventDefault(); rotate(); });
+
+        // ゲーム画面でのスワイプ/タップ操作
+        let touchStartX = 0;
+        let touchStartY = 0;
+        let touchStartTime = 0;
+        let hasMoved = false;
+
+        BOARD_EL.addEventListener('touchstart', (e) => {
+            if (isGameOver) return;
+            touchStartX = e.touches[0].clientX;
+            touchStartY = e.touches[0].clientY;
+            touchStartTime = Date.now();
+            hasMoved = false;
+        }, {passive: false});
+
+        BOARD_EL.addEventListener('touchmove', (e) => {
+            if (isGameOver) return;
+            e.preventDefault(); // デフォルト動作完全防止
+            
+            const currentX = e.touches[0].clientX;
+            const currentY = e.touches[0].clientY;
+            const dx = currentX - touchStartX;
+            const dy = currentY - touchStartY;
+            
+            // 左右スワイプ (一定距離で1マス移動)
+            if (Math.abs(dx) > 30) {
+                if (dx > 0) moveRight();
+                else moveLeft();
+                touchStartX = currentX; // 基準点更新で連続移動可能に
+                hasMoved = true;
+            }
+            
+            // 下スワイプ (ソフトドロップ)
+            if (dy > 30) {
+                moveDown();
+                touchStartY = currentY;
+                hasMoved = true;
+            }
+        }, {passive: false});
+
+        BOARD_EL.addEventListener('touchend', (e) => {
+            if (isGameOver) return;
+            const touchEndX = e.changedTouches[0].clientX;
+            const touchEndY = e.changedTouches[0].clientY;
+            const dy = touchEndY - touchStartY;
+            const dt = Date.now() - touchStartTime;
+
+            // 上フリック判定 (短時間で上方向に移動)
+            if (dy < -40 && dt < 300) {
+                hardDrop();
+                hasMoved = true;
+            }
+            
+            // 移動していなければタップ(回転)として扱う
+            if (!hasMoved) {
+                rotate();
+            }
+        });
+    }
+
+    // ボタンの長押し連続入力設定ヘルパー
+    function setupButton(id, actionFn) {
+        const btn = document.getElementById(id);
+        let interval;
+        let timeout;
+
+        const start = (e) => {
+            if (e) e.preventDefault();
+            if (isGameOver) return;
+            actionFn(); // 初回実行
+            // 少し待ってから連続実行開始 (キーボードの挙動を再現)
+            timeout = setTimeout(() => {
+                interval = setInterval(actionFn, 80);
+            }, 200);
+        };
+
+        const stop = (e) => {
+            if (e) e.preventDefault();
+            clearTimeout(timeout);
+            clearInterval(interval);
+        };
+
+        btn.addEventListener('touchstart', start, {passive: false});
+        btn.addEventListener('touchend', stop, {passive: false});
+        btn.addEventListener('touchcancel', stop, {passive: false});
+        
+        // PCのクリック対応
+        btn.addEventListener('mousedown', start);
+        window.addEventListener('mouseup', stop); // ボタン外で離しても止まるように
+    }
+
+    // 起動
+    window.onload = init;
+
+</script>
+</body>
+</html>
